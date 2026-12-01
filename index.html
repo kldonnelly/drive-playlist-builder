@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Drive Playlist Builder</title>
-<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   :root { --bg:#0f1115; --panel:#181b22; --line:#262a33; --text:#e8eaf0; --mute:#8b92a3; --accent:#4f8cff; --danger:#ff5d6c; }
@@ -65,7 +65,16 @@
     </template>
   </header>
 
-  <div v-if="!token" class="setup">
+  <div v-if="!token && fixedId" class="setup">
+    <h2 style="margin-top:0">Connect Google Drive</h2>
+    <p style="color:var(--mute)">Sign in with Google to browse your audio and video files and build playlists. Access is read-only.</p>
+    <div class="row">
+      <button class="primary" @click="signIn">Sign in with Google</button>
+    </div>
+    <div v-if="error" class="err">{{ error }}</div>
+  </div>
+
+  <div v-else-if="!token" class="setup">
     <h2 style="margin-top:0">Connect Google Drive</h2>
     <ol>
       <li>In Google Cloud Console, create a project and enable the <b>Google Drive API</b>.</li>
@@ -74,7 +83,7 @@
       <li>Paste the client ID below. Access is read-only (<code>drive.readonly</code>).</li>
     </ol>
     <div class="row">
-      <input v-model.trim="clientId" placeholder="629054288068-2fmfb0cjgd3cuf3995a993m93rqs4nld.apps.googleusercontent.com">
+      <input v-model.trim="clientId" placeholder="xxxx.apps.googleusercontent.com">
       <button class="primary" :disabled="!clientId" @click="signIn">Sign in</button>
     </div>
     <div v-if="error" class="err">{{ error }}</div>
@@ -148,6 +157,9 @@
 <script>
 const { createApp } = Vue;
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+// Paste your OAuth client ID here (ends in .apps.googleusercontent.com) to skip the setup form.
+// Client IDs are public identifiers, not secrets, so it is safe to commit.
+const CLIENT_ID = '629054288068-2fmfb0cjgd3cuf3995a993m93rqs4nld.apps.googleusercontent.com';
 const LS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -156,7 +168,8 @@ createApp({
   data() {
     const pls = LS('dpb.playlists', [{ id: uid(), name: 'My playlist', items: [] }]);
     return {
-      clientId: LS('dpb.clientId', ''),
+      clientId: CLIENT_ID || LS('dpb.clientId', ''),
+      fixedId: !!CLIENT_ID,
       token: null, tokenExpiry: 0, tokenClient: null, pendingResolve: null,
       files: [], nextPage: null, loading: false, error: '',
       query: '', kind: 'all',
@@ -178,7 +191,7 @@ createApp({
     signIn() {
       this.error = '';
       if (!window.google?.accounts) { this.error = 'Google sign-in script not loaded yet. Try again.'; return; }
-      save('dpb.clientId', this.clientId);
+      if (!this.fixedId) save('dpb.clientId', this.clientId);
       this.tokenClient = google.accounts.oauth2.initTokenClient({
         client_id: this.clientId, scope: SCOPE,
         callback: (r) => {
